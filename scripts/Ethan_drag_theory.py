@@ -18,6 +18,8 @@ import csv
 import datetime
 import os
 import numpy as np
+import matplotlib
+matplotlib.use("Agg")  # headless: no display, save figures to files only
 import matplotlib.pyplot as plt
 from scipy.special import erf
 
@@ -363,7 +365,6 @@ def main():
     alt_km_all = alt / 1000.0
     shade_flow_regimes(ax2, alt_km_all, Kn)
     ax2.plot(alt_km_all, Cd_FMF, label="FMF")
-    ax2.plot(alt_km_all, Cd_C, label="Continuum")
     if dsmc_alt.size > 0:
         mask = np.isfinite(dsmc_cd)
         if mask.any():
@@ -373,7 +374,8 @@ def main():
             )
     ax2.set_xlabel("Altitude [km]")
     ax2.set_ylabel(r"$C_d$")
-    ax2.set_yscale("log")
+    # Linear y-axis: without the continuum curve the FMF (Jiang Eq. 3) range is
+    # narrow (~2.1-2.5), so a log axis flattens it to a horizontal-looking line.
     ax2.grid(True, which="both")
     ax2.legend()
     fig2.patch.set_facecolor("w")
@@ -418,9 +420,6 @@ def main():
     print(f"Saved {drag_log_path}")
     print(f"Saved {cd_path}")
     print(f"Saved {cd_kn_path}")
-
-    if os.environ.get("DISPLAY"):
-        plt.show()
 
 
 if __name__ == "__main__":

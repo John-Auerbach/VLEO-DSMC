@@ -1,0 +1,133 @@
+# Flat plate drag vs altitude, Jiang et al. 2023, alpha = 90 deg (1 m x 1 m plate,
+# fully diffuse sigma = 1, fixed wall T = 300 K). Modeled on in.ampt_box_Roar.
+# Atmosphere: run 'python3 tools/load_Jiang_atm.py <altitude_km>' before this script.
+
+# SETUP --------------------------------------------------------------------------------------
+
+shell "bash -c 'rm -f dumps/*.dat'"
+shell "mkdir -p dumps"
+
+units           si
+seed            11111
+dimension       3
+
+# outflow in +x, periodic y,z. inject at xlo (x = xmin)
+boundary        o p p
+
+# domain size (m) -- large box so the 1 m plate has low blockage (~4%)
+variable        xmin equal -3
+variable        xmax equal 3
+variable        ymin equal -2.5
+variable        ymax equal 2.5
+variable        zmin equal -2.5
+variable        zmax equal 2.5
+
+variable        Lx equal ${xmax}-${xmin}
+variable        Ly equal ${ymax}-${ymin}
+variable        Lz equal ${zmax}-${zmin}
+
+create_box      ${xmin} ${xmax} ${ymin} ${ymax} ${zmin} ${zmax}
+
+# Load Jiang Table 1 atmosphere (run: python3 tools/load_Jiang_atm.py <altitude_km>)
+include         data/Jiang_atm.sparta
+
+print "Loaded Jiang atm data: rho=${rho} nrho=${nrho} T=${T} vx=${vx}"
+
+variable        kB equal 1.380649e-23  # J/K
+variable        d equal 3.7e-10  # m
+variable        lambda equal 1.0/(sqrt(2.0)*PI*${d}*${d}*${nrho}) # m
+variable        vbar equal sqrt(8*${kB}*${T}/(PI*${rho}/${nrho})) # m/s
+
+print "MEAN FREE PATH = ${lambda} m"
+print "MEAN MOLEC VEL = ${vbar} m/s"
+
+# grid resolution guidance
+variable        dx equal ${lambda}/3 # m
+variable        mct equal ${lambda}/${vbar} # s
+variable        mtt equal ${dx}/${vbar} # s
+variable        dt equal ((${mct}<${mtt})*${mct}+(${mct}>=${mtt})*${mtt})/3.0
+
+print "CELL SIZE MUST BE LESS THAN ${dx} m"
+print "MEAN COLL TIME = ${mct} s"
+print "MEAN TRANSIT TIME = ${mtt} s"
+print "TIMESTEP MUST BE < ${dt} s"
+
+global          gridcut 0.01
+global          mem/limit 1024
+# NOTE: adjust the grid so the printed CELL SIZE constraint (dx = lambda/3) is met.
+# 150x125x125 = ~2.3M cells -> ~0.04 m cells, fine enough for all altitudes >= 110 km.
+create_grid     150 125 125 block * * *
+balance_grid    rcb part
+
+variable        diag_freq equal 100
+variable        tstep     equal 1.0e-7   
+
+# SURFACE GEOMETRY ----------------------------------------------------------------------------
+
+read_surf       surf/flat_plate_1m.surf group ampt   # create surface group "ampt"
+group           plate_xnorm surf id 1:4
+group           plate_edges surf id 5:12
+
+# SPECIES AND MIXTURE -------------------------------------------------------------------------
+
+mixture         atm nrho ${nrho} vstream ${vx} 0.0 0.0 temp ${T}
+
+# particle weighting
+variable        Ns_target equal 5.0e7
+variable        Vol       equal ${Lx}*${Ly}*${Lz}
+variable        fnum      equal ${nrho}*${Vol}/${Ns_target}
+global          fnum ${fnum}
+
+global          nrho ${nrho}
+
+create_particles atm n 0
+fix             in emit/face atm xlo
+
+# SURFACE COLLISIONS --------------------------------------------------------------------------
+# Fixed wall temp (300 K) + fully diffuse (sigma = 1), matching Jiang's altitude study
+# (no adaptive Stefan-Boltzmann temperature)
+
+surf_collide    wall diffuse 300.0 1.0
+surf_modify     ampt collide wall
+
+# DRAG CALC ------------------------------------------------------------------------------------
+# sum of surface forces (direct), validated to ~0.2% (see README section 9):
+                # compute per-surface-element force components (fx,fy,fz) for all ampt surfaces
+compute         surfF surf ampt atm fx fy fz
+                # time-average per-surf forces (running mean)
+fix             surfavg ave/surf ampt 1 1 1 c_surfF[*] ave running
+                # reduce (sum) per-surf averaged fx -> global total drag
+compute         drag reduce sum f_surfavg[1]
+
+# ram drag: forces on x-normal faces (front/back of plate)
+compute         surfF_ram surf plate_xnorm atm fx fy fz
+fix             surfavg_ram ave/surf plate_xnorm 1 1 1 c_surfF_ram[*] ave running
+compute         drag_ram reduce sum f_surfavg_ram[1]
+
+# skin friction: forces on thin y/z-normal edges
+compute         surfF_skin surf plate_edges atm fx fy fz
+fix             surfavg_skin ave/surf plate_edges 1 1 1 c_surfF_skin[*] ave running
+compute         drag_skin reduce sum f_surfavg_skin[1]
+
+                # drag coefficient C_D = 2 D / (rho U^2 A_ref), A_ref = frontal area = 1 m^2
+variable        Aref equal 1.0
+variable        Cd   equal c_drag/(0.5*${rho}*${vx}*${vx}*${Aref})
+
+# write drag components (timestep, total_drag, ram_drag, skin_friction) to file
+fix             dragout ave/time 1 1 100 c_drag c_drag_ram c_drag_skin file dumps/direct_drag.dat mode scalar
+# write drag coefficient (timestep, total_drag, C_D) to file
+fix             cdout ave/time 1 1 100 c_drag v_Cd file dumps/flat_plate_cd.dat mode scalar
+
+# DIAGNOSTICS ---------------------------------------------------------------------------------
+
+                # facet id, triangle vertices (particle-free surface geometry dump)
+dump            dump_surf surf ampt ${diag_freq} dumps/surf.*.dat id v1x v1y v1z v2x v2y v2z v3x v3y v3z
+
+stats           ${diag_freq}   # print diagnostics every _ timesteps
+stats_style     step cpu np ncoll c_drag c_drag_ram c_drag_skin v_Cd
+
+timestep        ${tstep}
+collide         vss atm vss/air.vss   # variable soft sphere model
+run             10000
+
+shell "rm -f data/rho.dat data/nrho.dat data/T.dat data/vx.dat"

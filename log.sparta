@@ -1,39 +1,31 @@
 SPARTA (24 Sep 2025)
-Running on 2 MPI task(s)
+Running on 4 MPI task(s)
 # =====================================================================================
-# in.esasat_Roar_1FOV_1000
+# in.esasat_ROAR_1FOV_2000
 #
 # Neutral flux entering the aperture, counting ONLY particles whose velocity vector
-# lies within a +/- 1 deg field of view (FOV) of the aperture axis (+x / ram direction).
+# lies within +/- 1 deg of the aperture axis (+x / ram direction).
 #
-# Assumptions (per request):
-#   - Spacecraft speed          : 8 km/s   (vstream = 8000 m/s along +x)
-#   - Ambient temperature       : 1000 K   (this script; 2000 K in in.esasat_Roar_1FOV_2000)
-#   - Number density per species : 1e6 cm^-3 = 1e12 m^-3  (equal for every species)
-#   - Neutral species tracked    : H, He, O
+# Assumptions:
+#   Spacecraft speed          : 8 km/s   (vstream = 8000 m/s along +x)
+#   Ambient temperature       : 2000 K
+#   Number density per species: 1e6 cm^-3 = 1e12 m^-3 (equal for H, He, O)
 #
-# Method: free-molecular freestream. Neutrals drift at 8 km/s with a Maxwellian thermal
-# spread set by T. In a thin sampling slab we tally, per species, the x-momentum flux of
-# particles whose velocity is within 1 deg of +x, giving the FOV-filtered number flux
-#     flux_s = fnum * Sum(vx_i) / V_slab   [ #/m^2/s ]
-# summed over in-FOV particles of species s in the slab.
-#
-# Both temperature cases append their results to the SAME file:
-#     dumps/esasat/fov_flux_1deg.dat
-# Run this (1000 K) script FIRST: it (re)creates the file; the 2000 K script appends.
+# Free-molecular uniform freestream, so the flux across the aperture plane is tallied
+# over the whole domain, per species, from the in-FOV particles' x-velocity:
+#   flux_s = fnum * (Sum vx_i) / V_domain   [#/m^2/s]   (per-species, every timestep)
+# Result -> dumps/esasat/fov_flux_2000.dat
 # =====================================================================================
 
-# SETUP -------------------------------------------------------------------------------
-shell           mkdir -p dumps/esasat
+shell "mkdir -p dumps/esasat"
 
 units           si
 seed            11111
 dimension       3
 
-# outflow in +x, periodic in y,z; inject freestream at xlo
+# outflow in +x, periodic y,z; inject freestream at xlo
 boundary        o p p
 
-# domain size (m)
 variable        xmin equal -1.0
 variable        xmax equal  1.0
 variable        ymin equal -0.5
@@ -60,38 +52,37 @@ create_box      -1 1 -0.5 0.5 -0.5 ${zmax}
 create_box      -1 1 -0.5 0.5 -0.5 0.5
 Created orthogonal box = (-1 -0.5 -0.5) to (1 0.5 0.5)
 
-# free-molecular flow -> collisions negligible, so a coarse grid is sufficient
-create_grid     20 10 10 block * * *
-Created 2000 child grid cells
-  CPU time = 0.012315 secs
-  create/ghost percent = 6.39413 93.6059
+create_grid     100 50 50 block * * *
+Created 250000 child grid cells
+  CPU time = 2.21333 secs
+  create/ghost percent = 9.19051 90.8095
 balance_grid    rcb part
-Balance grid migrated 0 cells
-  CPU time = 0.000776584 secs
-  reassign/sort/migrate/ghost percent = 26.9328 0.314454 4.96714 67.7856
+Balance grid migrated 187500 cells
+  CPU time = 3.08624 secs
+  reassign/sort/migrate/ghost percent = 13.0708 2.6685 20.0411 64.2196
 
 # FREESTREAM CONDITIONS ---------------------------------------------------------------
-variable        Tamb   equal 1000.0        # ambient temperature (K)
+variable        Tamb   equal 2000.0        # ambient temperature (K)
 variable        vx     equal 8000.0        # spacecraft speed (m/s), +x ram direction
 variable        nrho_s equal 1.0e12        # per-species number density (1e6 cm^-3)
 variable        nrho_t equal 3.0*${nrho_s} # total number density (H + He + O)
 variable        nrho_t equal 3.0*1000000000000 
-variable        fov    equal 1.0           # FOV half-angle (deg)
+variable        fov    index 1.0           # FOV half-angle (deg)
 
 # SPECIES AND MIXTURE -----------------------------------------------------------------
-# Order sets the particle "type" index: 1=O, 2=He, 3=H
+# Order sets particle type index (0-indexed): O=0, He=1, H=2
 species         species/air.species O He H
 
 mixture         atm nrho ${nrho_t} vstream ${vx} 0.0 0.0 temp ${Tamb}
 mixture         atm nrho 3000000000000 vstream ${vx} 0.0 0.0 temp ${Tamb}
 mixture         atm nrho 3000000000000 vstream 8000 0.0 0.0 temp ${Tamb}
-mixture         atm nrho 3000000000000 vstream 8000 0.0 0.0 temp 1000
-mixture         atm He frac 0.3333333333   # He number density = 1e12 m^-3
-mixture         atm H  frac 0.3333333333   # H  number density = 1e12 m^-3
-mixture         atm O                       # O gets remainder  = 1e12 m^-3
+mixture         atm nrho 3000000000000 vstream 8000 0.0 0.0 temp 2000
+mixture         atm He frac 0.3333333333
+mixture         atm H  frac 0.3333333333
+mixture         atm O                       # remainder
 
 # particle weighting: target ~1e6 simulated particles in the domain
-variable        Ns_target equal 5.0e4
+variable        Ns_target equal 1.0e6
 variable        Vol       equal ${Lx}*${Ly}*${Lz}
 variable        Vol       equal 2*${Ly}*${Lz}
 variable        Vol       equal 2*1*${Lz}
@@ -99,79 +90,74 @@ variable        Vol       equal 2*1*1
 variable        fnum      equal ${nrho_t}*${Vol}/${Ns_target}
 variable        fnum      equal 3000000000000*${Vol}/${Ns_target}
 variable        fnum      equal 3000000000000*2/${Ns_target}
-variable        fnum      equal 3000000000000*2/50000
+variable        fnum      equal 3000000000000*2/1000000
 global          fnum ${fnum}
-global          fnum 120000000
+global          fnum 6000000
 
-# initial fill + continuous freestream injection at xlo
 create_particles atm n 0
-Created 50000 particles
-  CPU time = 0.00592996 secs
+Created 1000000 particles
+  CPU time = 1.09071 secs
 fix             in emit/face atm xlo
-
-# balance load periodically
 fix             lb balance 500 1.1 rcb part
 
 # FOV FLUX DIAGNOSTIC -----------------------------------------------------------------
-# thin sampling slab centered at x=0, spanning the full y,z cross-section
-variable        xslab  equal 0.0
-variable        dxslab equal 0.02                 # slab thickness (m)
-variable        half   equal ${dxslab}/2.0
-variable        half   equal 0.02/2.0
-variable        Vslab  equal ${Ly}*${Lz}*${dxslab}
-variable        Vslab  equal 1*${Lz}*${dxslab}
-variable        Vslab  equal 1*1*${dxslab}
-variable        Vslab  equal 1*1*0.02
-
-# per-particle masks
-variable        inslab particle (x>${xslab}-${half})*(x<${xslab}+${half})
-variable        inslab particle (x>0-${half})*(x<${xslab}+${half})
-variable        inslab particle (x>0-0.01)*(x<${xslab}+${half})
-variable        inslab particle (x>0-0.01)*(x<0+${half})
-variable        inslab particle (x>0-0.01)*(x<0+0.01)
+# per-particle mask: velocity within +/-fov deg of +x
 variable        incone particle (vx>0)*((atan2(sqrt(vy*vy+vz*vz),vx)*180.0/PI)<=${fov})
-variable        incone particle (vx>0)*((atan2(sqrt(vy*vy+vz*vz),vx)*180.0/PI)<=1)
-
-# per-species x-velocity contribution of in-slab, in-FOV particles (type: 1=O,2=He,3=H)
-variable        wO  particle vx*v_inslab*v_incone*(type==1)
-variable        wHe particle vx*v_inslab*v_incone*(type==2)
-variable        wH  particle vx*v_inslab*v_incone*(type==3)
-
+variable        incone particle (vx>0)*((atan2(sqrt(vy*vy+vz*vz),vx)*180.0/PI)<=1.0)
+# per-species x-velocity of in-FOV particles (type is 0-indexed: O=0, He=1, H=2)
+variable        wO  particle vx*v_incone*(type==0)
+variable        wHe particle vx*v_incone*(type==1)
+variable        wH  particle vx*v_incone*(type==2)
 compute         sumO  reduce sum v_wO
 compute         sumHe reduce sum v_wHe
 compute         sumH  reduce sum v_wH
 
-# EQUILIBRATE (fill the domain to steady state) ---------------------------------------
+# per-timestep per-species number flux (#/m^2/s)
+variable        fluxH  equal ${fnum}*c_sumH/${Vol}
+variable        fluxH  equal 6000000*c_sumH/${Vol}
+variable        fluxH  equal 6000000*c_sumH/2
+variable        fluxHe equal ${fnum}*c_sumHe/${Vol}
+variable        fluxHe equal 6000000*c_sumHe/${Vol}
+variable        fluxHe equal 6000000*c_sumHe/2
+variable        fluxO  equal ${fnum}*c_sumO/${Vol}
+variable        fluxO  equal 6000000*c_sumO/${Vol}
+variable        fluxO  equal 6000000*c_sumO/2
+
 timestep        5.0e-7
 stats           500
 stats_style     step cpu np c_sumH c_sumHe c_sumO
-run             300
+run             3000                        # equilibrate to steady freestream
 Memory usage per proc in Mbytes:
-  particles (ave,min,max) = 3.125 3.125 3.125
-  grid      (ave,min,max) = 1.51379 1.51379 1.51379
+  particles (ave,min,max) = 25 25 25
+  grid      (ave,min,max) = 33.1388 33.1388 33.1388
   surf      (ave,min,max) = 0 0 0
-  total     (ave,min,max) = 4.63879 4.63879 4.63879
+  total     (ave,min,max) = 58.1388 58.1388 58.1388
 Step CPU Np c_sumH c_sumHe c_sumO 
-       0            0    50000            0            0    13877.484 
-     300     1.201596    50025            0    5360.1065            0 
-Loop time of 1.20164 on 2 procs for 300 steps with 50025 particles
+       0            0  1000000    2864156.8    7688845.9     25770654 
+     500    147.40582   997417    2671018.3      7281460     25704404 
+    1000    326.39681   997041    2664478.3    7388556.7     25081616 
+    1500    546.83048   997286    2858380.9    7638989.4     25865331 
+    2000    786.62831   996030    2945848.9    7413986.9     26503417 
+    2500    970.70717   993861    2977959.2    7541619.3     26163045 
+    3000     1111.999   994640    2551412.7    7456736.1     25898276 
+Loop time of 1112.01 on 4 procs for 3000 steps with 994640 particles
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.28377    | 0.45628    | 0.62878    |  25.5 | 37.97
+Move    | 561.68     | 650.64     | 712.06     | 230.0 | 58.51
 Coll    | 0          | 0          | 0          |   0.0 |  0.00
 Sort    | 0          | 0          | 0          |   0.0 |  0.00
-Comm    | 0.46819    | 0.63518    | 0.80216    |  21.0 | 52.86
-Modify  | 0.00021518 | 0.0057371  | 0.011259   |   7.3 |  0.48
-Output  | 0.10439    | 0.1044     | 0.10442    |   0.0 |  8.69
-Other   |            | 4.321e-05  |            |       |  0.00
+Comm    | 387.32     | 446.73     | 527.71     | 259.3 | 40.17
+Modify  | 1.6668     | 4.7154     | 12.679     | 212.6 |  0.42
+Output  | 9.9004     | 9.9195     | 9.9459     |   0.6 |  0.89
+Other   |            | 0.005467   |            |       |  0.00
 
-Particle moves    = 15034310 (15M)
-Cells touched     = 15804207 (15.8M)
-Particle comms    = 29971 (30K)
+Particle moves    = 2995684734 (3B)
+Cells touched     = 3873489835 (3.87B)
+Particle comms    = 18044533 (18M)
 Boundary collides = 0 (0K)
-Boundary exits    = 29902 (29.9K)
+Boundary exits    = 6017235 (6.02M)
 SurfColl checks   = 0 (0K)
 SurfColl occurs   = 0 (0K)
 Surf reactions    = 0 (0K)
@@ -181,13 +167,13 @@ Reactions         = 0 (0K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 6.25577e+06
-Particle-moves/step: 50114.4
-Cell-touches/particle/step: 1.05121
+Particle-moves/CPUsec/proc: 673486
+Particle-moves/step: 998562
+Cell-touches/particle/step: 1.29302
 Particle comm iterations/step: 1
-Particle fraction communicated: 0.00199351
+Particle fraction communicated: 0.00602351
 Particle fraction colliding with boundary: 0
-Particle fraction exiting boundary: 0.00198892
+Particle fraction exiting boundary: 0.00200863
 Surface-checks/particle/step: 0
 Surface-collisions/particle/step: 0
 Surf-reactions/particle/step: 0
@@ -195,45 +181,53 @@ Collision-attempts/particle/step: 0
 Collisions/particle/step: 0
 Reactions/particle/step: 0
 
-Particles: 25012.5 ave 25064 max 24961 min
-Histogram: 1 0 0 0 0 0 0 0 0 1
-Cells:      1000 ave 1000 max 1000 min
-Histogram: 2 0 0 0 0 0 0 0 0 0
-GhostCell: 1000 ave 1000 max 1000 min
-Histogram: 2 0 0 0 0 0 0 0 0 0
+Particles: 248660 ave 249374 max 248033 min
+Histogram: 1 0 0 1 0 1 0 0 0 1
+Cells:      62500 ave 62500 max 62500 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+GhostCell: 187500 ave 187500 max 187500 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
 EmptyCell: 0 ave 0 max 0 min
-Histogram: 2 0 0 0 0 0 0 0 0 0
+Histogram: 4 0 0 0 0 0 0 0 0 0
 
-# MEASURE (running-average the FOV momentum flux) -------------------------------------
-fix             favg ave/time 1 1 100 c_sumH c_sumHe c_sumO ave running
-run             300
+# write per-species FOV flux every timestep: step fluxH fluxHe fluxO
+fix             fout ave/time 1 1 1 v_fluxH v_fluxHe v_fluxO file dumps/esasat/fov_flux_2000.dat
+run             5000
 Memory usage per proc in Mbytes:
-  particles (ave,min,max) = 3.125 3.125 3.125
-  grid      (ave,min,max) = 1.51379 1.51379 1.51379
+  particles (ave,min,max) = 25 25 25
+  grid      (ave,min,max) = 33.1388 33.1388 33.1388
   surf      (ave,min,max) = 0 0 0
-  total     (ave,min,max) = 5.38879 5.38879 5.38879
+  total     (ave,min,max) = 64.1388 64.1388 64.1388
 Step CPU Np c_sumH c_sumHe c_sumO 
-     300            0    50025            0    5360.1065            0 
-     500   0.80028673    50114            0            0            0 
-     600    1.5060846    50343            0            0            0 
-Loop time of 1.50623 on 2 procs for 300 steps with 50343 particles
+    3000            0   994640    2551412.7    7456736.1     25898276 
+    3500     732.9711   995306    2920370.5    7311357.2     26329854 
+    4000    1411.3686   995851    2659322.3    7273906.5     25506292 
+    4500    2055.8744   994267      2900099    7542938.8     26129427 
+    5000    2722.6749   993697    2712902.1    7393876.3     26074915 
+    5500    3426.8654   992961    3041040.8    7295095.2     26253751 
+    6000    4142.8774   991900    3225961.3    7434498.4     25931458 
+    6500    4816.9658   993479    3075789.6    7601497.2     26472383 
+    7000    5418.5647   992554    2896501.5    7451644.3     25853455 
+    7500    6016.7642   990874    2676177.4    7236766.8     26415368 
+    8000    6647.7662   992569      2915834    7592217.2     25412726 
+Loop time of 6647.74 on 4 procs for 5000 steps with 992569 particles
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.458      | 0.49491    | 0.53182    |   5.2 | 32.86
+Move    | 765.3      | 924.13     | 1011.7     | 318.9 | 13.90
 Coll    | 0          | 0          | 0          |   0.0 |  0.00
 Sort    | 0          | 0          | 0          |   0.0 |  0.00
-Comm    | 0.37527    | 0.40592    | 0.43656    |   4.8 | 26.95
-Modify  | 0.38914    | 0.3954     | 0.40166    |   1.0 | 26.25
-Output  | 0.20982    | 0.20984    | 0.20986    |   0.0 | 13.93
-Other   |            | 0.0001593  |            |       |  0.01
+Comm    | 315.57     | 398.76     | 546.23     | 454.0 |  6.00
+Modify  | 5310.5     | 5314.9     | 5326.3     |   9.1 | 79.95
+Output  | 9.9115     | 9.9824     | 10.138     |   2.9 |  0.15
+Other   |            | 0.009553   |            |       |  0.00
 
-Particle moves    = 15056547 (15.1M)
-Cells touched     = 15828250 (15.8M)
-Particle comms    = 30093 (30.1K)
+Particle moves    = 4977720389 (4.98B)
+Cells touched     = 6437596605 (6.44B)
+Particle comms    = 30049612 (30M)
 Boundary collides = 0 (0K)
-Boundary exits    = 29991 (30K)
+Boundary exits    = 10017543 (10M)
 SurfColl checks   = 0 (0K)
 SurfColl occurs   = 0 (0K)
 Surf reactions    = 0 (0K)
@@ -243,13 +237,13 @@ Reactions         = 0 (0K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 4.99809e+06
-Particle-moves/step: 50188.5
-Cell-touches/particle/step: 1.05125
+Particle-moves/CPUsec/proc: 187196
+Particle-moves/step: 995544
+Cell-touches/particle/step: 1.29328
 Particle comm iterations/step: 1
-Particle fraction communicated: 0.00199867
+Particle fraction communicated: 0.00603682
 Particle fraction colliding with boundary: 0
-Particle fraction exiting boundary: 0.00199189
+Particle fraction exiting boundary: 0.00201248
 Surface-checks/particle/step: 0
 Surface-collisions/particle/step: 0
 Surf-reactions/particle/step: 0
@@ -257,35 +251,11 @@ Collision-attempts/particle/step: 0
 Collisions/particle/step: 0
 Reactions/particle/step: 0
 
-Particles: 25171.5 ave 25182 max 25161 min
-Histogram: 1 0 0 0 0 0 0 0 0 1
-Cells:      1000 ave 1000 max 1000 min
-Histogram: 2 0 0 0 0 0 0 0 0 0
-GhostCell: 1000 ave 1000 max 1000 min
-Histogram: 2 0 0 0 0 0 0 0 0 0
+Particles: 248142 ave 248815 max 247711 min
+Histogram: 1 1 0 0 1 0 0 0 0 1
+Cells:      62500 ave 62500 max 62500 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+GhostCell: 187500 ave 187500 max 187500 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
 EmptyCell: 0 ave 0 max 0 min
-Histogram: 2 0 0 0 0 0 0 0 0 0
-
-# CONVERT TO NUMBER FLUX (#/m^2/s) and WRITE RESULTS ----------------------------------
-variable        fluxH  equal ${fnum}*f_favg[1]/${Vslab}
-variable        fluxH  equal 120000000*f_favg[1]/${Vslab}
-variable        fluxH  equal 120000000*f_favg[1]/0.02
-variable        fluxHe equal ${fnum}*f_favg[2]/${Vslab}
-variable        fluxHe equal 120000000*f_favg[2]/${Vslab}
-variable        fluxHe equal 120000000*f_favg[2]/0.02
-variable        fluxO  equal ${fnum}*f_favg[3]/${Vslab}
-variable        fluxO  equal 120000000*f_favg[3]/${Vslab}
-variable        fluxO  equal 120000000*f_favg[3]/0.02
-
-# this script creates the shared output file (overwrite), then appends its data row
-print           "# Neutral flux entering aperture within +/-${fov} deg FOV (units: #/m^2/s)" file dumps/esasat/fov_flux_1deg.dat
-# Neutral flux entering aperture within +/-1 deg FOV (units: #/m^2/s)
-print           "# vstream=${vx} m/s, per-species nrho=${nrho_s} m^-3" append dumps/esasat/fov_flux_1deg.dat
-# vstream=8000 m/s, per-species nrho=1000000000000 m^-3
-print           "# T[K]        H                He               O" append dumps/esasat/fov_flux_1deg.dat
-# T[K]        H                He               O
-print           "  ${Tamb}   ${fluxH}   ${fluxHe}   ${fluxO}" append dumps/esasat/fov_flux_1deg.dat
-  1000   0   8040159725466.7   17423457067971.3
-
-print           "FOV flux (T=${Tamb} K):  H=${fluxH}  He=${fluxHe}  O=${fluxO}  #/m^2/s"
-FOV flux (T=1000 K):  H=0  He=8040159725466.7  O=17423457067971.3  #/m^2/s
+Histogram: 4 0 0 0 0 0 0 0 0 0
