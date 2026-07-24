@@ -1,0 +1,123 @@
+=== Array task 4 -> altitude 170 km ===
+Using altitude: 170.0 km
+Loaded Jiang atmospheric data for 170.0 km altitude
+  rho: 7.838e-10 kg/m^3
+  nrho: 2.060e+16 m^-3
+  T: 748.0 K
+  vx: 7799.0 m/s
+  neutrals -> N2: 0.5210  O2: 0.0410  O: 0.4380
+Wrote /storage/home/jxa5508/VLEO-DSMC/data/Jiang_atm_170.sparta
+SPARTA (24 Sep 2025)
+Running on 16 MPI task(s)
+Created orthogonal box = (-2.5 -2.5 -2.5) to (2.5 2.5 2.5)
+Loaded Jiang atm data: rho=7.838444972515e-10 nrho=2.06e+16 T=748 vx=7799
+MEAN FREE PATH = 79.8113139912474 m
+MEAN MOLEC VEL = 831.344734969683 m/s
+CELL SIZE MUST BE LESS THAN 26.6037713304158 m
+MEAN COLL TIME = 0.0960026696917229 s
+MEAN TRANSIT TIME = 0.032000889897241 s
+TIMESTEP MUST BE < 0.0106669632990803 s
+Created 250047 child grid cells
+  CPU time = 0.0195661 secs
+  create/ghost percent = 25.2445 74.7555
+Balance grid migrated 228177 cells
+  CPU time = 0.0329635 secs
+  reassign/sort/migrate/ghost percent = 25.8375 0.912924 56.4414 16.8082
+Reading surface file ...
+  12 triangles
+  -0.005 0.005 xlo xhi
+  -0.5 0.5 ylo yhi
+  -0.5 0.5 zlo zhi
+  0.01 min triangle edge length
+  0.005 min triangle area
+  169 = cells with surfs
+  516 = total surfs in all grid cells
+  8 = max surfs in one grid cell
+  0.126 = min surf-size/cell-size ratio
+  169 0 = cells overlapping surfs, overlap cells with unmarked corner pts
+  249878 0 169 = cells outside/inside/overlapping surfs
+  48 121 = surf cells with 1,2,etc splits
+  124.989999999963 124.99 = cell-wise and global flow volume
+  CPU time = 0.080792 secs
+  read/check/sort/surf2grid/ghost/inout/particle percent = 87.7691 0.570145 0.961893 1.52663 9.17222 3.58029 0.0034694
+  surf2grid time = 0.0012334 secs
+  map/comm1/comm2/comm3/comm4/split percent = 15.9132 0 0 0 0 62.5439
+0 = initial surface count in group plate_xnorm
+4 = final surface count in group plate_xnorm
+0 = initial surface count in group plate_edges
+8 = final surface count in group plate_edges
+Creating particles ...
+Created 3749699 particles
+  CPU time = 0.0659659 secs
+Memory usage per proc in Mbytes:
+  particles (ave,min,max) = 23.4375 23.4375 23.4375
+  grid      (ave,min,max) = 5.80286 3.88879 6.20129
+  surf      (ave,min,max) = 0.00151062 0.00151062 0.00151062
+  total     (ave,min,max) = 29.2419 27.3278 29.6403
+Step CPU Np Ncoll 
+       0            0  3749699        0 
+     100    1.3658197  3749529        0 
+     200    2.7695772  3749595        0 
+     300    4.1548519  3749050        0 
+     400    5.5637087  3749052        0 
+     500     6.972705  3748980        0 
+     600    8.4039066  3749317        0 
+     700    9.8358794  3749060        0 
+     800    11.278997  3749177        0 
+     900    12.742118  3749400        0 
+    1000    14.205481  3748848        0 
+Loop time of 14.2082 on 16 procs for 1000 steps with 3748848 particles
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Move    | 4.4714     | 6.8622     | 8.5559     |  62.3 | 48.30
+Coll    | 1.0157     | 1.0798     | 1.1582     |   4.4 |  7.60
+Sort    | 2.2488     | 3.5086     | 4.3781     |  47.1 | 24.69
+Comm    | 0.051972   | 0.057429   | 0.060732   |   1.2 |  0.40
+Modify  | 0.000831   | 0.017715   | 0.068944   |  19.4 |  0.12
+Output  | 0.00030133 | 0.0098181  | 0.023114   |   9.0 |  0.07
+Other   |            | 2.673      |            |       | 18.81
+
+Particle moves    = 3749780339 (3.75B)
+Cells touched     = 3789971242 (3.79B)
+Particle comms    = 1597607 (1.6M)
+Boundary collides = 0 (0K)
+Boundary exits    = 585224 (0.585M)
+SurfColl checks   = 35391736 (35.4M)
+SurfColl occurs   = 23378 (23.4K)
+Surf reactions    = 0 (0K)
+Collide attempts  = 3 (0.003K)
+Collide occurs    = 1 (0.001K)
+Gas reactions     = 0 (0K)
+Particles stuck   = 0
+Axisymm bad moves = 0
+
+Particle-moves/CPUsec/proc: 1.64948e+07
+Particle-moves/step: 3.74978e+06
+Cell-touches/particle/step: 1.01072
+Particle comm iterations/step: 1
+Particle fraction communicated: 0.000426053
+Particle fraction colliding with boundary: 0
+Particle fraction exiting boundary: 0.000156069
+Surface-checks/particle/step: 0.00943835
+Surface-collisions/particle/step: 6.2345e-06
+Surface-reactions/particle/step: 0
+Collision-attempts/particle/step: 8.00047e-10
+Collisions/particle/step: 2.66682e-10
+Gas-reactions/particle/step: 0
+
+Particles: 234303 ave 240014 max 227796 min
+Histogram: 1 1 0 0 2 8 2 0 1 1
+Cells:     15643.1 ave 15688 max 15628 min
+Histogram: 10 1 1 0 0 0 0 0 2 2
+GhostCell: 4954.94 ave 6422 max 3446 min
+Histogram: 1 5 0 2 0 2 1 1 0 4
+EmptyCell: 0 ave 0 max 0 min
+Histogram: 16 0 0 0 0 0 0 0 0 0
+Surfs:     12 ave 12 max 12 min
+Histogram: 16 0 0 0 0 0 0 0 0 0
+GhostSurf: 0 ave 0 max 0 min
+Histogram: 16 0 0 0 0 0 0 0 0 0
+ERROR on proc 0: Cannot open fix ave/time file dumps/jiang/alt_170km/direct_drag.dat (../fix_ave_time.cpp:719)
+=== altitude 170 km done ===

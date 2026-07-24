@@ -5,10 +5,13 @@
 # Jiang cells reported in 2D despite using cylinder and sphere as well, so sim must be 3D
 # I made some assumptions (see below) to fit what was reported. See the ############ tags
 
+# altitude in km; override on the command line with:  sparta -in in.Jiang_Roar -var alt 130
+variable        alt index 200
+
 # SETUP --------------------------------------------------------------------------------------
 
-shell "bash -c 'rm -f dumps/*.dat'"
-shell "mkdir -p dumps"
+shell "bash -c 'rm -f dumps/jiang/alt_${alt}km/*.dat'"
+shell "bash -c 'mkdir -p dumps/jiang/alt_${alt}km'"
 
 units           si
 seed            11111
@@ -17,13 +20,13 @@ dimension       3
 # outflow in +x, periodic y,z. inject at xlo (x = xmin)
 boundary        o p p
 
-# domain size (m) - Jiang et al.: 50 m long x 50 m wide
-variable        xmin equal -25
-variable        xmax equal 25
-variable        ymin equal -25
-variable        ymax equal 25
-variable        zmin equal -25
-variable        zmax equal 25
+# domain size (m)
+variable        xmin equal -2.5
+variable        xmax equal 2.5
+variable        ymin equal -2.5
+variable        ymax equal 2.5
+variable        zmin equal -2.5
+variable        zmax equal 2.5
 
 variable        Lx equal ${xmax}-${xmin}
 variable        Ly equal ${ymax}-${ymin}
@@ -31,8 +34,8 @@ variable        Lz equal ${zmax}-${zmin}
 
 create_box      ${xmin} ${xmax} ${ymin} ${ymax} ${zmin} ${zmax}
 
-# Load Jiang Table 1 atmosphere (run: python3 tools/load_Jiang_atm.py <altitude_km>)
-include         data/Jiang_atm.sparta
+# Load Jiang Table 1 atmosphere (run: python3 tools/load_Jiang_atm.py ${alt})
+include         data/Jiang_atm_${alt}.sparta
 
 print "Loaded Jiang atm data: rho=${rho} nrho=${nrho} T=${T} vx=${vx}"
 
@@ -125,14 +128,11 @@ variable        Aref equal 1.0
 variable        Cd   equal c_drag/(0.5*${rho}*${vx}*${vx}*${Aref})
 
 # write drag components (timestep, total_drag, ram_drag, skin_friction) to file
-fix             dragout ave/time 1 1 100 c_drag c_drag_ram c_drag_skin file dumps/direct_drag.dat mode scalar
+fix             dragout ave/time 1 1 100 c_drag c_drag_ram c_drag_skin file dumps/jiang/alt_${alt}km/direct_drag.dat mode scalar
 # write drag coefficient (timestep, total_drag, C_D) to file
-fix             cdout ave/time 1 1 100 c_drag v_Cd file dumps/flat_plate_cd.dat mode scalar
+fix             cdout ave/time 1 1 100 c_drag v_Cd file dumps/jiang/alt_${alt}km/flat_plate_cd.dat mode scalar
 
 # DIAGNOSTICS ---------------------------------------------------------------------------------
-
-                # facet id, triangle vertices (particle-free surface geometry dump)
-dump            dump_surf surf ampt ${diag_freq} dumps/surf.*.dat id v1x v1y v1z v2x v2y v2z v3x v3y v3z
 
 stats           ${diag_freq}   # print diagnostics every _ timesteps
 stats_style     step cpu np ncoll c_drag c_drag_ram c_drag_skin v_Cd

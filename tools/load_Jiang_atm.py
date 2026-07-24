@@ -7,10 +7,11 @@ Neutrals only: N2, O2, O. Mass density is derived from the tabulated number
 density and composition (the table lists no mass density directly).
 
 Usage:
-    python3 tools/load_Jiang_atm.py <altitude_km>   # default: 200
+    python3 tools/load_Jiang_atm.py <altitude_km> [outfile]   # default alt: 200
 
-Then include it in a SPARTA input script (e.g. in.flat_plate_Roar):
-    include         data/Jiang_atm.sparta
+By default it writes data/Jiang_atm_<altitude>.sparta. Include it in a SPARTA
+input script with the matching altitude, e.g.:
+    include         data/Jiang_atm_200.sparta
 """
 import os
 import math
@@ -27,6 +28,8 @@ parser = argparse.ArgumentParser(
                 "(Jiang et al. 2023, Table 1; US Standard Atmosphere 1976).")
 parser.add_argument("altitude", nargs="?", type=float, default=200.0,
                     help="altitude in km (default: 200)")
+parser.add_argument("outfile", nargs="?", default=None,
+                    help="output path (default: data/Jiang_atm_<altitude>.sparta)")
 args = parser.parse_args()
 alt = args.altitude
 
@@ -68,7 +71,9 @@ mbar_kg = sum(f * MW[s] for s, f in species_frac) * 1e-3 / NA  # kg per molecule
 rho_val = nrho_val * mbar_kg
 
 # write SPARTA include file
-out_path = os.path.join(data_dir, 'Jiang_atm.sparta')
+alt_tag = f"{alt:g}"
+out_path = (args.outfile if args.outfile
+            else os.path.join(data_dir, f'Jiang_atm_{alt_tag}.sparta'))
 with open(out_path, 'w') as f:
     f.write(f"# US Standard Atmosphere 1976 data for {alt} km altitude\n")
     f.write("# Jiang et al. 2023 (Aerospace Sci. Tech. 132, 108077), Table 1\n")

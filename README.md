@@ -1044,6 +1044,7 @@ python tools/log_run.py
 | 100 | 1.98 | 2.78 | 0.0455/0.012 | 4.15e-05/1e-07 | 500x333x333 | 500M | 9.02 | himem | 96 | 1437.92 ms | 30000 | 12:00:05 | 105.84 GB | 4.581567 |
 | 95 | 5.07 | 2.77 | 0.0177/0.008571 | 1.64e-05/1e-07 | 700x500x500 | 1000M | 5.71 | himem | 96 | 3178.07 ms | 10000 | 08:52:13 | 233.58 GB | 3.385269 |
 | 250 |   |   | 76.3/0.7937 | 0.0276/1e-07 | 63x63x63 | 1000M | 3999.25 | himem | 96 | 4.04 ms | 10000 | 00:02:27 | 1.0 GB | 0.006255 |
+| 250 |   |   | 76.3/0.07937 | 0.0276/1e-07 | 63x63x63 | 1000M | 3999.25 | himem | 96 | 4.24 ms | 10000 | 00:03:57 | 1.0 GB | 0.009383 |
 <!-- AMPT_BOX_LOG_END -->
 
 <div align="center">
@@ -1057,4 +1058,41 @@ We used Clift sphere correlation here for continuum flow line, but that represen
 Check my work:
 
 ![alt text](examples/image.png)
+
+## 13. Jiang Flat Plate Validation (Multi-Altitude)
+
+This section reproduces the flat plate drag study from Jiang et al. 2023. Jiang put a 1 m flat plate normal to the flow and measured the drag coefficient at altitudes from 110 to 300 km, then compared the DSMC result to free molecular flow (FMF) theory. We do the same thing here so we can check that our DSMC setup gives the right drag in the free molecular regime.
+
+The atmosphere comes from Jiang's Table 1, which uses the US Standard Atmosphere 1976. Those values are stored in [`data/Jiang_atm.dat`](data/Jiang_atm.dat) with columns for altitude, velocity, number density, temperature, and the N2/O2/O composition. The script [`tools/load_Jiang_atm.py`](tools/load_Jiang_atm.py) reads one altitude out of that table and writes a SPARTA include file. It interpolates the number density in log space because it changes by orders of magnitude across the range. The mass density is not in the table, so the script computes it from the number density and the mean molecular mass. Run it like this:
+
+```bash
+python3 tools/load_Jiang_atm.py 200      # writes data/Jiang_atm_200.sparta
+```
+
+The input script is [`in.Jiang_Roar`](in.Jiang_Roar). It reads the altitude from a variable called `alt`, includes the matching atmosphere file, and writes its output to `dumps/jiang/alt_<alt>km/`. The plate uses a fixed wall temperature of 300 K and fully diffuse reflection, which is what Jiang used. Every altitude runs with the same grid, particle count, and step count. Jiang did not refine the grid at low altitude, so we do not either.
+
+One thing matters a lot here. The drag is built from the particles that actually hit the plate. If the domain is large, each simulation particle stands for a huge number of real molecules, so the plate only gets a few hundred hits over the whole run and the drag is just noise. We ran into this with a 50 m domain that only produced about 650 surface collisions across the whole run, and the resulting C_D was wrong. Shrinking the domain to a few meters drops the particle weight by about a factor of a thousand, so the plate gets enough hits for the drag to settle down. The plate is only 1 m and the flow is free molecular, so a small domain does not change the physics.
+
+To run a single altitude:
+
+```bash
+python3 tools/load_Jiang_atm.py 200
+mpirun -np <cores> ./sparta -in in.Jiang_Roar -var alt 200
+```
+
+To run all of Jiang's altitudes at once on Roar, use the job array in [`job_jiang_array.sh`](job_jiang_array.sh). It submits one task per altitude, so they all run at the same time instead of one after another. Each task generates its own atmosphere file and runs its own altitude, so the tasks do not overwrite each other. Submit it with:
+
+```bash
+sbatch job_jiang_array.sh
+```
+
+Each run is small, so this finishes fast and costs very few credits. Change the account and partition at the top of the script to match your allocation.
+
+When the runs are done, plot the results with [`scripts/Jiang_analysis.py`](scripts/Jiang_analysis.py):
+
+```bash
+python3 scripts/Jiang_analysis.py
+```
+
+This draws the FMF theory line from Jiang's Eq. 3 and puts every DSMC altitude on top of it as a point. If the setup is right, the points sit on the line above about 130 km, where the flow is free molecular. Below that the theory starts to drift because the flow is no longer collisionless, which is the same thing Jiang reported. The script also prints a table of the DSMC and FMF values side by side with the percent difference. At 200 km the DSMC gives 2.12 and the theory gives 2.12, so they agree.
 ![alt text](examples/image-1.png)
