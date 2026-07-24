@@ -2,6 +2,9 @@
 # fully diffuse sigma = 1, fixed wall T = 300 K). Modeled on in.ampt_box_Roar.
 # Atmosphere: run 'python3 tools/load_Jiang_atm.py <altitude_km>' before this script.
 
+# Jiang cells reported in 2D despite using cylinder and sphere as well, so sim must be 3D
+# I made some assumptions (see below) to fit what was reported. See the ############ tags
+
 # SETUP --------------------------------------------------------------------------------------
 
 shell "bash -c 'rm -f dumps/*.dat'"
@@ -14,13 +17,13 @@ dimension       3
 # outflow in +x, periodic y,z. inject at xlo (x = xmin)
 boundary        o p p
 
-# domain size (m) -- large box so the 1 m plate has low blockage (~4%)
-variable        xmin equal -3
-variable        xmax equal 3
-variable        ymin equal -2.5
-variable        ymax equal 2.5
-variable        zmin equal -2.5
-variable        zmax equal 2.5
+# domain size (m) - Jiang et al.: 50 m long x 50 m wide
+variable        xmin equal -25
+variable        xmax equal 25
+variable        ymin equal -25
+variable        ymax equal 25
+variable        zmin equal -25
+variable        zmax equal 25
 
 variable        Lx equal ${xmax}-${xmin}
 variable        Ly equal ${ymax}-${ymin}
@@ -54,9 +57,8 @@ print "TIMESTEP MUST BE < ${dt} s"
 
 global          gridcut 0.01
 global          mem/limit 1024
-# NOTE: adjust the grid so the printed CELL SIZE constraint (dx = lambda/3) is met.
-# 150x125x125 = ~2.3M cells -> ~0.04 m cells, fine enough for all altitudes >= 110 km.
-create_grid     150 125 125 block * * *
+# Jiang et al.: 0.25 million cells over the 50 m domain (63^3 = 250047 -> ~0.79 m cells) ############
+create_grid     63 63 63 block * * *
 balance_grid    rcb part
 
 variable        diag_freq equal 100
@@ -72,8 +74,8 @@ group           plate_edges surf id 5:12
 
 mixture         atm nrho ${nrho} vstream ${vx} 0.0 0.0 temp ${T}
 
-# particle weighting
-variable        Ns_target equal 5.0e7
+# particle weighting: Jiang et al. use 15 DSMC particles/cell (15 x 250047 cells)
+variable        Ns_target equal 3.75e6                                 ############
 variable        Vol       equal ${Lx}*${Ly}*${Lz}
 variable        fnum      equal ${nrho}*${Vol}/${Ns_target}
 global          fnum ${fnum}
@@ -89,6 +91,15 @@ fix             in emit/face atm xlo
 
 surf_collide    wall diffuse 300.0 1.0
 surf_modify     ampt collide wall
+
+# SETTLING RUN --------------------------------------------------------------------------------
+# develop the flow for 1000 steps BEFORE any drag averaging begins, so the
+# 'ave running' fixes below only accumulate post-transient samples
+timestep        ${tstep}
+collide         vss atm vss/air.vss   # variable soft sphere model
+stats           100
+stats_style     step cpu np ncoll
+run             1000
 
 # DRAG CALC ------------------------------------------------------------------------------------
 # sum of surface forces (direct), validated to ~0.2% (see README section 9):
@@ -126,8 +137,7 @@ dump            dump_surf surf ampt ${diag_freq} dumps/surf.*.dat id v1x v1y v1z
 stats           ${diag_freq}   # print diagnostics every _ timesteps
 stats_style     step cpu np ncoll c_drag c_drag_ram c_drag_skin v_Cd
 
-timestep        ${tstep}
-collide         vss atm vss/air.vss   # variable soft sphere model
-run             10000
+# PRODUCTION RUN - drag avg over 30000 steps (post-settling)
+run             30000
 
 shell "rm -f data/rho.dat data/nrho.dat data/T.dat data/vx.dat"
