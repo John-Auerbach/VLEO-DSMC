@@ -91,7 +91,7 @@ fix		        in emit/face atm xlo
                 # compute ID, type, surf group, mixture, property (energy flux on surface)
 compute         compute_qwall surf ampt atm ke # ke = kinetic + internal energy. W/m^2 *multi-column array for all surface groups
 
-                # running‑average every step so flux is never exactly zero (exponential decay)
+                # running average every step so flux is never exactly zero
 fix             flux ave/surf ampt 1 1 1 c_compute_qwall[1] ave running  # running mean, updates each step
 fix             fix_Tsurf surf/temp ampt 1 f_flux 300.0 1 Tsurf  # Stefan-Boltzmann
 
