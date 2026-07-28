@@ -19,7 +19,3 @@ cd $SLURM_SUBMIT_DIR
 
 # Run SPARTA with MPI
 mpirun -np $SLURM_NTASKS ./sparta -in in.Jiang_Roar
-
-# Auto-log the run: parse log.sparta + sacct and update data/ampt_box_log.tsv
-# (uses $SLURM_JOB_ID implicitly; safe to skip if python/sacct unavailable)
-python3 tools/log_run.py || echo "log_run.py failed (non-fatal)"
